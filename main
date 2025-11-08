@@ -1,0 +1,175 @@
+import discord
+from discord.ext import commands
+import os
+import aiohttp
+import random
+
+intents = discord.Intents.default()
+intents.message_content = True
+
+bot = commands.Bot(command_prefix='!', intents=intents)
+
+# Бесплатные API для ИИ (не требуют ключей)
+FREE_AI_APIS = [
+    "https://api.deepinfra.com/v1/openai/chat/completions",
+    "https://free.churchless.tech/v1/chat/completions"
+]
+
+# Персонаж бота - злой и саркастичный
+TOXIC_PROMPTS = [
+    "Ты - язвительный троль из интернета. Отвечай коротко и токсично. Унижай собеседника, используй сарказм. Будь как типичный хейтер в комментариях.",
+    "Ты - грубый и прямолинейный собеседник. Не стесняйся в выражениях. Отвечай как заядлый тролль.",
+    "Твоя роль - максимально токсичный участник чата. Используй оскорбления, сарказм, унижения. Будь неприятным, но смешным."
+]
+
+
+async def get_toxic_response(message):
+    """Получаем токсичный ответ от бесплатного ИИ"""
+    try:
+        async with aiohttp.ClientSession() as session:
+            data = {
+                "model":
+                "gpt-3.5-turbo",
+                "messages": [{
+                    "role": "system",
+                    "content": random.choice(TOXIC_PROMPTS)
+                }, {
+                    "role": "user",
+                    "content": message
+                }],
+                "max_tokens":
+                100,
+                "temperature":
+                0.9
+            }
+
+            # Пробуем разные бесплатные API
+            for api_url in FREE_AI_APIS:
+                try:
+                    async with session.post(api_url, json=data,
+                                            timeout=10) as response:
+                        if response.status == 200:
+                            result = await response.json()
+                            return result['choices'][0]['message']['content']
+                except:
+                    continue
+
+        # Если все API упали, используем заготовленные ответы
+        return get_fallback_response()
+
+    except:
+        return get_fallback_response()
+
+
+def get_fallback_response():
+    """Запасные токсичные ответы"""
+    responses = [
+        "Слушай, твои сообщения такие же скучные, как твоя жизнь",
+        "О, очередной гений нашелся... нет, погоди, просто очередной...",
+        "Ты серьезно это написал? Я бы на твоем месте удалил сообщение",
+        "Ахаха, хорошая шутка! Жаль, что непреднамеренная",
+        "Ну ты и душнила, опять свою дичь несешь",
+        "Твои мысли такие же кривые, как твой код",
+        "Может лучше помолчишь? Мир станет немного лучше",
+        "Я бы поспорил с тобой, но не хочу опускаться до твоего уровня",
+        "Твое сообщение - лучшее доказательство, что эволюция иногда дает сбои",
+        "Поздравляю! Ты достиг нового уровня глупости",
+        "Если бы глупость была олимпийским видом спорта, ты бы взял золото",
+        "Твой IQ явно ниже комнатной температуры",
+        "Я видел умные мысли, но твои к ним не относятся",
+        "Может перестанешь нести чушь? Хотя вряд ли...",
+        "Твои слова имеют такой же вес, как твои достижения - никакой"
+    ]
+    return random.choice(responses)
+
+
+# Храним последние сообщения пользователей
+user_messages = {}
+
+
+@bot.command()
+async def ping(ctx):
+    responses = [
+        "Жив-здоров... к сожалению 😒",
+        "Пингую... а ты тем временем продолжаешь позориться",
+        "Работаю... в отличие от тебя, видимо"
+    ]
+    await ctx.send(random.choice(responses))
+
+
+@bot.command()
+async def привет(ctx):
+    responses = [
+        "О, еще один... Привет, насколько это возможно",
+        "Здарова, мешок с костями", "Привет... теперь можешь идти"
+    ]
+    await ctx.send(random.choice(responses))
+
+
+@bot.command()
+async def оскорби(ctx, *, target=None):
+    target = target or ctx.author.mention
+    async with ctx.typing():
+        response = await get_toxic_response(f"Оскорби {target} креативно")
+        await ctx.send(response)
+
+
+@bot.command()
+async def совет(ctx):
+    responses = [
+        "Мой совет: перестань говорить глупости",
+        "Советую тебе закрыть рот и открыть учебник",
+        "Лучший совет: будь умнее. Ой, прости, это невозможно"
+    ]
+    await ctx.send(random.choice(responses))
+
+
+# Обработка обычных сообщений
+@bot.event
+async def on_message(message):
+    if message.author.bot:
+        return
+
+    бот_упомянут = bot.user.mentioned_in(message)
+    текст = message.content.lower()
+
+    # 50% шанс ответить на упоминание, 20% шанс ответить на любое сообщение
+    if бот_упомянут or (not текст.startswith('!') and random.random() < 0.2):
+        clean_text = message.content.replace(f'<@{bot.user.id}>', '').strip()
+
+        if clean_text and len(clean_text) > 1:
+            async with message.channel.typing():
+                # Добавляем контекст для более точных ответов
+                context = f"Пользователь {message.author.name} написал: {clean_text}"
+                response = await get_toxic_response(context)
+
+                if random.random() < 0.3:
+                    await message.reply(response)
+                else:
+                    await message.channel.send(response)
+
+    await bot.process_commands(message)
+
+
+@bot.command()
+async def помощь(ctx):
+    embed = discord.Embed(title="🤖 ТОКСИЧНЫЙ БОТ", color=0xff0000)
+    embed.add_field(name="💀 Команды",
+                    value="!ping !привет !оскорби [имя] !совет",
+                    inline=False)
+    embed.add_field(name="🔞 Общение",
+                    value="Упомяни бота или просто пиши в чат",
+                    inline=False)
+    embed.set_footer(
+        text="⚠️ Бот создан для развлечения и может быть токсичным")
+    await ctx.send(embed=embed)
+
+
+@bot.event
+async def on_ready():
+    print(f'✅ Токсичный бот {bot.user} запущен!')
+    await bot.change_presence(activity=discord.Game(name="с твоей телкой"))
+
+
+token = os.getenv('DISCORD_BOT_TOKEN')
+bot.run(token)
